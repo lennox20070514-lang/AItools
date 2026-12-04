@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AGY Token 消耗</title>
+  <style>
+    :root {
+      --bg-primary: var(--color-background-primary, #141414);
+      --bg-secondary: var(--color-background-secondary, #1c1c1e);
+      --bg-tertiary: var(--color-background-tertiary, #262629);
+      --text-primary: var(--color-text-primary, #f3f4f6);
+      --text-secondary: var(--color-text-secondary, #9ca3af);
+      --text-tertiary: var(--color-text-tertiary, #6b7280);
+      --border-primary: var(--color-border-primary, rgba(255, 255, 255, 0.12));
+      --border-secondary: var(--color-border-secondary, rgba(255, 255, 255, 0.07));
+      --dot-empty: rgba(255, 255, 255, 0.09);
+      --dot-future: rgba(255, 255, 255, 0.045);
+      --dot-l1: #1e3a8a;
+      --dot-l2: #1d4ed8;
+      --dot-l3: #3b82f6;
+      --dot-l4: #60a5fa;
+      --accent-blue: #3b82f6;
+      --accent-green: #34d399;
+      --accent-green-bg: rgba(52, 211, 153, 0.12);
+      --accent-green-border: rgba(52, 211, 153, 0.28);
+      --font: var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif);
+    }
+
+    [data-theme="light"] {
+      --bg-primary: var(--color-background-primary, #ffffff);
+      --bg-secondary: var(--color-background-secondary, #f8fafc);
+      --bg-tertiary: var(--color-background-tertiary, #f1f5f9);
+      --text-primary: var(--color-text-primary, #111827);
+      --text-secondary: var(--color-text-secondary, #6b7280);
+      --text-tertiary: var(--color-text-tertiary, #9ca3af);
+      --border-primary: var(--color-border-primary, rgba(15, 23, 42, 0.12));
+      --border-secondary: var(--color-border-secondary, rgba(15, 23, 42, 0.07));
+      --dot-empty: rgba(15, 23, 42, 0.09);
+      --dot-future: rgba(15, 23, 42, 0.045);
+      --dot-l1: #bfdbfe;
+      --dot-l2: #60a5fa;
+      --dot-l3: #2563eb;
+      --dot-l4: #1d4ed8;
+      --accent-blue: #2563eb;
+      --accent-green: #059669;
+      --accent-green-bg: rgba(5, 150, 105, 0.09);
+      --accent-green-border: rgba(5, 150, 105, 0.25);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      font-family: var(--font);
+      font-size: 13px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container {
+      max-width: 780px;
+      margin: 0 auto;
+      padding: 18px 16px 24px;
+    }
+
+    /* Profile Header */
+    .header {
+      position: relative;
+      text-align: center;
+      margin-bottom: 18px;
+      padding-top: 2px;
+    }
+
+    .header-name {
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      color: var(--text-primary);
+    }
+
+    .header-sub {
+      margin-top: 2px;
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .header-actions {
+      position: absolute;
+      right: 0;
+      top: 0;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .btn-ghost {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 28px;
+      padding: 0 10px;
+      border-radius: 9999px;
+      border: 1px solid var(--border-primary);
+      background: var(--bg-secondary);
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-family: inherit;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .btn-ghost:hover {
+      color: var(--text-primary);
+      background: var(--bg-tertiary);
+    }
+
+    .btn-ghost:disabled {
+      opacity: 0.55;
+      cursor: default;
+    }
+
+    .select-year {
+      height: 28px;
+      padding: 0 8px;
+      border-radius: 9999px;
+      border: 1px solid var(--border-primary);
+      background: var(--bg-secondary);
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-family: inherit;
+      cursor: pointer;
+      outline: none;
+    }
+
+    .spin {
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    /* 5-Metric Summary Pill Bar */
+    .kpi-pill {
+      border-radius: 16px;
+      border: 1px solid var(--border-primary);
+      background: var(--bg-secondary);
+      padding: 12px 6px;
+      margin-bottom: 20px;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+
+    .kpi-item {
+      padding: 4px 8px;
+      text-align: center;
+      position: relative;
+      cursor: default;
+      border-radius: 10px;
+      transition: background 0.15s ease;
+    }
+
+    .kpi-item:hover {
+      background: var(--bg-tertiary);
+    }
+
+    .kpi-item + .kpi-item::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 16%;
+      bottom: 16%;
+      width: 1px;
+      background: var(--border-secondary);
+    }
+
+    .kpi-value {
+      font-size: 17px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .kpi-label {
+      margin-top: 3px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+
+    @media (max-width: 539px) {
+      .header {
+        text-align: left;
+        padding-right: 112px;
+      }
+      .kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 6px 0;
+      }
+      .kpi-item + .kpi-item::before {
+        display: none;
+      }
+      .kpi-item:nth-child(5) {
+        grid-column: span 2;
+      }
+    }
+
+    /* Activity Section */
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .section-title {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .legend {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      flex-shrink: 0;
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .legend-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 9999px;
+      display: inline-block;
+    }
+
+    .scroll-x {
+      width: 100%;
+      overflow-x: auto;
+      padding-bottom: 4px;
+      scrollbar-width: thin;
+    }
+
+    .heatmap-wrap {
+      display: inline-block;
+      min-width: max-content;
+    }
+
+    .heatmap-grid {
+      display: grid;
+      grid-auto-flow: column;
+      grid-template-rows: repeat(7, 10px);
+      gap: 3.5px;
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 9999px;
+      border: 0;
+      padding: 0;
+      background: var(--dot-empty);
+      cursor: pointer;
+      transition: transform 0.1s ease, box-shadow 0.1s ease;
+    }
+
+    .dot.future {
+      background: var(--dot-future);
+      cursor: default;
+    }
+
+    .dot.outside {
+      opacity: 0.25;
+      cursor: default;
+    }
+
+    .dot.l1 { background: var(--dot-l1); }
+    .dot.l2 { background: var(--dot-l2); }
+    .dot.l3 { background: var(--dot-l3); }
+    .dot.l4 { background: var(--dot-l4); }
+
+    .dot:not(.future):not(.outside):hover,
+    .dot.selected {
+      transform: scale(1.3);
+      box-shadow: 0 0 0 2px var(--text-secondary);
+    }
+
+    .months-row {
+      position: relative;
+      height: 18px;
+      margin-top: 8px;
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .month-label {
+      position: absolute;
+      top: 0;
+      white-space: nowrap;
+      user-select: none;
+    }
+
+    /* Readout Bar */
+    .readout-bar {
+      margin-top: 10px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-secondary);
+      font-size: 12px;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Breakdown Card */
+    .breakdown-card {
+      margin-top: 14px;
+      border-radius: 14px;
+      border: 1px solid var(--border-primary);
+      background: var(--bg-secondary);
+      padding: 12px 14px;
+    }
+
+    .cache-highlight {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border-secondary);
+    }
+
+    .cache-badge-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .cache-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 9999px;
+      background: var(--accent-green-bg);
+      border: 1px solid var(--accent-green-border);
+      color: var(--accent-green);
+      font-size: 12px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .cache-sub {
+      font-size: 12px;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .token-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .token-pills strong {
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    .models-list {
+      margin-top: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .model-row {
+      display: grid;
+      grid-template-columns: minmax(115px, 1.35fr) 1.7fr auto;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+    }
+
+    .model-name {
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .model-bar-bg {
+      height: 6px;
+      border-radius: 9999px;
+      background: var(--dot-empty);
+      overflow: hidden;
+    }
+
+    .model-bar-fill {
+      height: 100%;
+      border-radius: 9999px;
+      background: var(--accent-blue);
+    }
+
+    .model-val {
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .model-hit {
+      color: var(--accent-green);
+      margin-left: 4px;
+    }
+
+    @media (max-width: 479px) {
+      .model-row {
+        grid-template-columns: 1fr auto;
+      }
+      .model-bar-bg {
+        display: none;
+      }
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    .status-banner {
+      padding: 28px 16px;
+      text-align: center;
+      color: var(--text-secondary);
+      font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div id="loading" class="status-banner">正在读取本地 Antigravity 日志…</div>
+
+    <div id="dashboard" class="hidden">
+      <!-- Header -->
+      <div class="header">
+        <div class="header-name" id="user-name">Antigravity</div>
+        <div class="header-sub" id="user-sub">@Antigravity · 0 个本地对话</div>
+        <div class="header-actions">
+          <select id="year-select" class="select-year hidden" aria-label="年份选择"></select>
+          <button id="refresh-btn" class="btn-ghost" type="button" title="重新扫描本地 transcript.jsonl">
+            <svg id="refresh-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+              <polyline points="21 3 21 9 15 9" />
+            </svg>
+            <span>刷新</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 5-Metric Summary Pill -->
+      <div class="kpi-pill">
+        <div class="kpi-grid">
+          <div class="kpi-item" id="kpi-card-total">
+            <div class="kpi-value" id="kpi-total">-</div>
+            <div class="kpi-label">累计 Token 数</div>
+          </div>
+          <div class="kpi-item" id="kpi-card-peak">
+            <div class="kpi-value" id="kpi-peak">-</div>
+            <div class="kpi-label">Token 使用峰值</div>
+          </div>
+          <div class="kpi-item" id="kpi-card-duration">
+            <div class="kpi-value" id="kpi-duration">-</div>
+            <div class="kpi-label">最长任务用时</div>
+          </div>
+          <div class="kpi-item" id="kpi-card-max-streak">
+            <div class="kpi-value" id="kpi-max-streak">-</div>
+            <div class="kpi-label">最长连续天数</div>
+          </div>
+          <div class="kpi-item" id="kpi-card-cur-streak">
+            <div class="kpi-value" id="kpi-cur-streak">-</div>
+            <div class="kpi-label">当前连续天数</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Token Activity (Daily Heatmap Only) -->
+      <div>
+        <div class="section-head">
+          <div class="section-title">Token 活动</div>
+          <div class="legend">
+            <span>少</span>
+            <span class="legend-dot" style="background: var(--dot-empty)"></span>
+            <span class="legend-dot" style="background: var(--dot-l1)"></span>
+            <span class="legend-dot" style="background: var(--dot-l2)"></span>
+            <span class="legend-dot" style="background: var(--dot-l3)"></span>
+            <span class="legend-dot" style="background: var(--dot-l4)"></span>
+            <span>多</span>
+          </div>
+        </div>
+
+        <div id="view-daily" class="scroll-x">
+          <div class="heatmap-wrap">
+            <div id="heatmap-grid" class="heatmap-grid"></div>
+            <div id="months-row" class="months-row"></div>
+          </div>
+        </div>
+
+        <div class="readout-bar" id="readout">悬停圆点查看当日消耗与缓存命中率明细</div>
+      </div>
+
+      <!-- Cache Hit Rate, Composition & Model Breakdown -->
+      <div class="breakdown-card">
+        <div class="cache-highlight">
+          <div class="cache-badge-group">
+            <span class="cache-badge" id="cache-hit-badge">缓存命中率 -</span>
+            <span class="cache-sub" id="today-summary">今日 -</span>
+          </div>
+          <div class="token-pills" id="composition-pills"></div>
+        </div>
+        <div class="models-list" id="models-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!--APP_SCRIPT-->
+</body>
+</html>

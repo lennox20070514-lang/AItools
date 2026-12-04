@@ -1,0 +1,19 @@
+{
+  "name": "agy-token-shower",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Local Antigravity token usage visualizer MCP App mimicking the ChatGPT Token Activity UI.",
+  "scripts": {
+    "build": "node build.mjs",
+    "install:plugin": "node install.mjs",
+    "test": "node --test test/stats.test.mjs test/server.test.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/ext-apps": "^1.0.0",
+    "@modelcontextprotocol/sdk": "^1.12.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
+}

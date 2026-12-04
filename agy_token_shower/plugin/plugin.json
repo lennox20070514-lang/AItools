@@ -1,0 +1,11 @@
+{
+  "name": "agy-token-shower",
+  "displayName": "AGY Token 消耗统计",
+  "version": "1.0.0",
+  "description": "ChatGPT-style local Antigravity token consumption dashboard in the auxiliary side pane.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "打开 Token 消耗面板",
+    "查看我最近的每日 Token 消耗统计"
+  ]
+}
