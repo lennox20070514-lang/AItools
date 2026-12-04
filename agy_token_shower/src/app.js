@@ -8,6 +8,8 @@ const app = new App({ name: 'AGY Token Shower', version: '1.0.0' }, {});
 
 let currentStats = null;
 let selectedYear = new Date().getFullYear();
+let activeTab = 'daily';
+let defaultReadout = '悬停小方格查看明细';
 
 const loadingEl = document.getElementById('loading');
 const dashboardEl = document.getElementById('dashboard');
@@ -15,6 +17,7 @@ const refreshBtn = document.getElementById('refresh-btn');
 const refreshIcon = document.getElementById('refresh-icon');
 const yearSelect = document.getElementById('year-select');
 const readoutEl = document.getElementById('readout');
+const legendEl = document.getElementById('heatmap-legend');
 
 function fmtTokens(n) {
   if (n >= 1e8) return `${(n / 1e8).toFixed(1)}亿`;
@@ -32,6 +35,16 @@ function fmtHitRate(rate) {
 }
 
 function fmtDuration(ms) {
+  if (!ms || ms <= 0) return '0分';
+  const totalMin = Math.max(1, Math.round(ms / 60000));
+  const hours = Math.floor(totalMin / 60);
+  const mins = totalMin % 60;
+  if (hours === 0) return `${mins}分`;
+  if (mins === 0) return `${hours}小时`;
+  return `${hours}时${mins}分`;
+}
+
+function fmtDurationLong(ms) {
   if (!ms || ms <= 0) return '0 分';
   const totalMin = Math.max(1, Math.round(ms / 60000));
   const hours = Math.floor(totalMin / 60);
@@ -99,19 +112,55 @@ function buildYearDays(year, dailyMap) {
   return days;
 }
 
-function renderDailyHeatmap(yearDays) {
-  const gridEl = document.getElementById('heatmap-grid');
+function buildWeeks(yearDays) {
+  const todayKey = toLocalDateKey(new Date());
+  const weeks = [];
+  let runningCum = 0;
+
+  for (let i = 0; i < yearDays.length; i += 7) {
+    const slice = yearDays.slice(i, i + 7);
+    const inYearSlice = slice.filter((d) => d.inYear);
+    const input = inYearSlice.reduce((a, d) => a + d.input, 0);
+    const cache = inYearSlice.reduce((a, d) => a + d.cache, 0);
+    const output = inYearSlice.reduce((a, d) => a + d.output, 0);
+    const total = inYearSlice.reduce((a, d) => a + d.total, 0);
+    const calls = inYearSlice.reduce((a, d) => a + d.calls, 0);
+    const hasStarted = inYearSlice.some((d) => d.date <= todayKey || d.total > 0);
+    if (hasStarted) {
+      runningCum += total;
+    }
+    const denom = input + cache;
+    weeks.push({
+      col: weeks.length,
+      start: (inYearSlice[0] || slice[0]).date,
+      end: (inYearSlice[inYearSlice.length - 1] || slice[slice.length - 1]).date,
+      input,
+      cache,
+      output,
+      total,
+      calls,
+      cacheHitRate: denom > 0 ? cache / denom : null,
+      cumTotal: hasStarted ? runningCum : 0,
+      hasStarted,
+    });
+  }
+  return weeks;
+}
+
+function renderMatrix(yearDays, preserveScroll = false) {
+  const gridEl = document.getElementById('matrix-grid');
   const monthsEl = document.getElementById('months-row');
-  const scrollWrap = document.getElementById('view-daily');
+  const scrollWrap = document.getElementById('matrix-scroll');
+  const prevScroll = scrollWrap.scrollLeft;
+
   gridEl.innerHTML = '';
   monthsEl.innerHTML = '';
 
-  const yearValues = yearDays.filter((d) => d.inYear && d.total > 0).map((d) => d.total);
-  const thresholds = computeThresholds(yearValues);
-  const colStepPx = 13.5;
+  const colStepPx = 13.5; // 10px square + 3.5px gap
   const totalCols = Math.ceil(yearDays.length / 7);
   monthsEl.style.width = `${totalCols * colStepPx}px`;
 
+  // Month labels along bottom (identical across all 3 views)
   const seenMonths = new Set();
   let lastActiveCol = totalCols - 1;
 
@@ -131,45 +180,107 @@ function renderDailyHeatmap(yearDays) {
     if (day.total > 0) {
       lastActiveCol = col;
     }
-
-    const dot = document.createElement('button');
-    dot.type = 'button';
-    const lvl = day.inYear ? levelOf(day.total, thresholds) : 0;
-    const classes = ['dot'];
-    if (!day.inYear) classes.push('outside');
-    else if (day.isFuture && day.total === 0) classes.push('future');
-    else if (lvl > 0) classes.push(`l${lvl}`);
-
-    dot.className = classes.join(' ');
-    dot.setAttribute('aria-label', `${day.date} ${fmtTokens(day.total)}`);
-
-    if (day.inYear) {
-      const updateReadout = () => {
-        if (day.total === 0) {
-          readoutEl.textContent = day.isFuture
-            ? `${day.date} · 未来日期`
-            : `${day.date} · 无 Token 消耗记录`;
-        } else {
-          readoutEl.textContent = `${day.date} · 合计 ${fmtTokens(day.total)} · 缓存命中率 ${fmtHitRate(day.cacheHitRate)}（Input ${fmtTokens(day.input)} / Cache ${fmtTokens(day.cache)} / Output ${fmtTokens(day.output)} · ${day.calls} 次）`;
-        }
-      };
-      dot.addEventListener('mouseenter', updateReadout);
-      dot.addEventListener('click', () => {
-        gridEl.querySelectorAll('.dot.selected').forEach((el) => el.classList.remove('selected'));
-        dot.classList.add('selected');
-        updateReadout();
-      });
-    }
-    gridEl.appendChild(dot);
   });
 
+  if (activeTab === 'daily') {
+    const yearValues = yearDays.filter((d) => d.inYear && d.total > 0).map((d) => d.total);
+    const thresholds = computeThresholds(yearValues);
+
+    yearDays.forEach((day) => {
+      const sq = document.createElement('button');
+      sq.type = 'button';
+      const lvl = day.inYear ? levelOf(day.total, thresholds) : 0;
+      const classes = ['sq'];
+      if (!day.inYear) classes.push('outside');
+      else if (day.isFuture && day.total === 0) classes.push('future');
+      else if (lvl > 0) classes.push(`l${lvl}`);
+
+      sq.className = classes.join(' ');
+      sq.setAttribute('aria-label', `${day.date} ${fmtTokens(day.total)}`);
+
+      if (day.inYear) {
+        const update = () => {
+          if (day.total === 0) {
+            readoutEl.textContent = day.isFuture
+              ? `${day.date} · 未来日期`
+              : `${day.date} · 无 Token 消耗记录`;
+          } else {
+            readoutEl.textContent = `${day.date} · 合计 ${fmtTokens(day.total)} · 缓存命中率 ${fmtHitRate(day.cacheHitRate)}（Input ${fmtTokens(day.input)} / Cache ${fmtTokens(day.cache)} / Output ${fmtTokens(day.output)} · ${day.calls} 次）`;
+          }
+        };
+        sq.addEventListener('mouseenter', update);
+        sq.addEventListener('click', () => {
+          gridEl.querySelectorAll('.sq.selected').forEach((el) => el.classList.remove('selected'));
+          sq.classList.add('selected');
+          update();
+        });
+      }
+      gridEl.appendChild(sq);
+    });
+  } else {
+    // Weekly or Cumulative 7-row small-square stacked matrix
+    const weeks = buildWeeks(yearDays);
+    const isCum = activeTab === 'cumulative';
+    const maxVal = Math.max(
+      ...weeks.map((w) => (isCum ? w.cumTotal : w.total)),
+      1,
+    );
+
+    weeks.forEach((w) => {
+      const val = isCum ? w.cumTotal : w.total;
+      const filledRows =
+        val > 0 ? Math.max(1, Math.min(7, Math.round((val / maxVal) * 7))) : 0;
+
+      for (let row = 0; row < 7; row++) {
+        const sq = document.createElement('button');
+        sq.type = 'button';
+        const isFilled = row >= 7 - filledRows;
+        const classes = ['sq'];
+        if (isFilled) {
+          classes.push('bar');
+        } else if (!w.hasStarted) {
+          classes.push('future');
+        }
+        sq.className = classes.join(' ');
+
+        const update = () => {
+          if (isCum) {
+            readoutEl.textContent = w.hasStarted
+              ? `截至 ${w.end} · 累计 ${fmtTokens(w.cumTotal)} Tokens（当周新增 ${fmtTokens(w.total)}）`
+              : `${w.start} ~ ${w.end} · 未来日期`;
+          } else if (w.total === 0) {
+            readoutEl.textContent = w.hasStarted
+              ? `${w.start} ~ ${w.end} · 本周无消耗记录`
+              : `${w.start} ~ ${w.end} · 未来日期`;
+          } else {
+            readoutEl.textContent = `${w.start} ~ ${w.end} · 周合计 ${fmtTokens(w.total)} · 缓存命中率 ${fmtHitRate(w.cacheHitRate)}（Input ${fmtTokens(w.input)} / Cache ${fmtTokens(w.cache)} / Output ${fmtTokens(w.output)}）`;
+          }
+        };
+
+        if (w.hasStarted) {
+          sq.addEventListener('mouseenter', update);
+          sq.addEventListener('click', () => {
+            gridEl.querySelectorAll('.sq.selected').forEach((el) => el.classList.remove('selected'));
+            sq.classList.add('selected');
+            update();
+          });
+        }
+        gridEl.appendChild(sq);
+      }
+    });
+  }
+
   requestAnimationFrame(() => {
-    const targetX = Math.max(0, (lastActiveCol + 3) * colStepPx - scrollWrap.clientWidth + 24);
-    scrollWrap.scrollLeft = targetX;
+    if (preserveScroll) {
+      scrollWrap.scrollLeft = prevScroll;
+    } else {
+      const targetX = Math.max(0, (lastActiveCol + 3) * colStepPx - scrollWrap.clientWidth + 24);
+      scrollWrap.scrollLeft = targetX;
+    }
   });
 }
 
-function renderAll() {
+function renderAll(preserveScroll = false) {
   if (!currentStats) return;
   const s = currentStats;
 
@@ -199,9 +310,10 @@ function renderAll() {
   document.getElementById('kpi-max-streak').textContent = `${s.longestStreakDays} 天`;
   document.getElementById('kpi-cur-streak').textContent = `${s.currentStreakDays} 天`;
 
-  readoutEl.textContent = s.today && s.today.total > 0
+  defaultReadout = s.today && s.today.total > 0
     ? `今天 (${s.today.date}) · 合计 ${fmtTokens(s.today.total)} · 缓存命中率 ${fmtHitRate(s.today.cacheHitRate)}（Input ${fmtTokens(s.today.input)} / Cache ${fmtTokens(s.today.cache)} / Output ${fmtTokens(s.today.output)}）`
-    : `今天 (${toLocalDateKey(new Date())}) · 暂无新增记录，悬停圆点查看历史明细`;
+    : `今天 (${toLocalDateKey(new Date())}) · 暂无新增记录，悬停小方格查看明细`;
+  readoutEl.textContent = defaultReadout;
 
   document.getElementById('kpi-card-total').onmouseenter = () => {
     readoutEl.textContent = `总计 ${fmtExact(s.totalTokens)} Tokens · 缓存命中率 ${fmtHitRate(s.cacheHitRate)}（Input ${fmtTokens(s.totalInput)} / Cache ${fmtTokens(s.totalCache)} / Output ${fmtTokens(s.totalOutput)}）`;
@@ -212,7 +324,7 @@ function renderAll() {
       : '暂无峰值记录';
   };
   document.getElementById('kpi-card-duration').onmouseenter = () => {
-    readoutEl.textContent = `单会话活跃累计最久：${fmtDuration(s.longestTaskMs)}（按间隔 ≤ 15 分钟连续步骤计算）`;
+    readoutEl.textContent = `单会话活跃累计最久：${fmtDurationLong(s.longestTaskMs)}（按间隔 ≤ 15 分钟连续步骤计算）`;
   };
   document.getElementById('kpi-card-max-streak').onmouseenter = () => {
     readoutEl.textContent = `历史最长连续活跃 ${s.longestStreakDays} 天`;
@@ -222,9 +334,8 @@ function renderAll() {
   };
 
   const dailyMap = new Map((s.daily || []).map((d) => [d.date, d]));
-  renderDailyHeatmap(buildYearDays(selectedYear, dailyMap));
+  renderMatrix(buildYearDays(selectedYear, dailyMap), preserveScroll);
 
-  // Cache hit badge + today + composition
   const badgeEl = document.getElementById('cache-hit-badge');
   badgeEl.textContent = `总缓存命中率 ${fmtHitRate(s.cacheHitRate)}`;
   badgeEl.title = `计算公式：Cache Read (${fmtExact(s.totalCache)}) / (Uncached Input ${fmtExact(s.totalInput)} + Cache Read ${fmtExact(s.totalCache)})`;
@@ -243,7 +354,6 @@ function renderAll() {
     <span>Output <strong>${fmtTokens(s.totalOutput)}</strong> (${pct(s.totalOutput)})</span>
   `;
 
-  // Top models breakdown
   const modelsEl = document.getElementById('models-list');
   modelsEl.innerHTML = '';
   const topModels = (s.models || []).slice(0, 6);
@@ -267,9 +377,26 @@ function renderAll() {
   });
 }
 
+function setTab(tab) {
+  activeTab = tab;
+  document.querySelectorAll('.tab-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.tab === tab);
+  });
+  legendEl.classList.toggle('hidden', tab !== 'daily');
+  if (currentStats) {
+    const dailyMap = new Map((currentStats.daily || []).map((d) => [d.date, d]));
+    renderMatrix(buildYearDays(selectedYear, dailyMap), true);
+    readoutEl.textContent = defaultReadout;
+  }
+}
+
+document.querySelectorAll('.tab-btn').forEach((btn) => {
+  btn.addEventListener('click', () => setTab(btn.dataset.tab));
+});
+
 yearSelect.addEventListener('change', () => {
   selectedYear = Number(yearSelect.value);
-  renderAll();
+  renderAll(false);
 });
 
 async function refreshStats() {
@@ -284,7 +411,7 @@ async function refreshStats() {
     });
     if (res?.structuredContent) {
       currentStats = res.structuredContent;
-      renderAll();
+      renderAll(true);
     }
   } catch (err) {
     readoutEl.textContent = `刷新失败：${err?.message || err}`;
@@ -311,7 +438,7 @@ app.ontoolinput = () => {
 app.ontoolresult = (result) => {
   if (result?.structuredContent) {
     currentStats = result.structuredContent;
-    renderAll();
+    renderAll(false);
   }
 };
 

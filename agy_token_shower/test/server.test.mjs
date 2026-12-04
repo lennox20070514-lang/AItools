@@ -41,8 +41,8 @@ test('MCP server exposes MCP App resource, aux_pane tool, and live token stats',
     assert.ok(!html.includes('<!--APP_SCRIPT-->'), 'Bundled script must be injected');
     assert.ok(html.includes('Token 活动'));
     assert.ok(html.includes('cache-hit-badge'));
-    assert.ok(!html.includes('view-weekly'));
-    assert.ok(!html.includes('view-cumulative'));
+    assert.ok(html.includes('data-tab="weekly"'));
+    assert.ok(html.includes('data-tab="cumulative"'));
 
     const callRes = await client.callTool({ name: 'open_token_usage', arguments: {} });
     assert.ok(!callRes.isError);

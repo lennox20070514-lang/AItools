@@ -77,7 +77,7 @@ registerAppTool(
   {
     title: 'Token 消耗',
     description:
-      'Open an interactive ChatGPT-style panel showing Antigravity daily token consumption, cache hit rate, and model breakdown from local logs.',
+      'Open an interactive ChatGPT-style panel showing Antigravity daily/weekly/cumulative token activity, cache hit rate, and model breakdown from local logs.',
     _meta: {
       ui: {
         resourceUri: APP_URI,
